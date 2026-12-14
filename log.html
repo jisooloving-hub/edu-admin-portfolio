@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>공부기록 타임랩스 | 교행직 공시 포트폴리오</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@600;900&family=Noto+Sans+KR:wght@300;400;500;700&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css?v=20261214j">
+</head>
+<body>
+
+<section class="log">
+  <div class="grid-bg" aria-hidden="true"></div>
+  <div class="log-inner">
+    <a class="log-back" href="index.html">← 표지로</a>
+    <h1 class="section-title">공부기록 타임랩스</h1>
+
+    <div class="log-filters">
+      <button type="button" class="log-filter is-on" data-mode="all">전체</button>
+      <button type="button" class="log-filter" data-mode="date">날짜 선택</button>
+      <input class="log-date-input" type="date" hidden>
+    </div>
+
+    <div class="log-grid">
+      <article class="log-card" data-date="2026-12-07">
+        <video controls playsinline preload="metadata" src="videos/타임랩스1207.mp4"></video>
+        <p class="log-date">2026.12.07</p>
+      </article>
+      <article class="log-card" data-date="2026-12-11">
+        <video controls playsinline preload="metadata" src="videos/타임랩스1211.mp4"></video>
+        <p class="log-date">2026.12.11</p>
+      </article>
+      <article class="log-card" data-date="2026-12-12">
+        <video controls playsinline preload="metadata" src="videos/타임랩스1212.mp4"></video>
+        <p class="log-date">2026.12.12</p>
+      </article>
+    </div>
+    <p class="log-empty" hidden>그 날짜의 공부기록이 없습니다.</p>
+  </div>
+</section>
+
+<div class="log-sheet" hidden>
+  <div class="log-sheet-card">
+    <p class="log-sheet-title">타임랩스 올리기</p>
+    <label class="log-sheet-field">
+      <span>날짜</span>
+      <input class="log-add-date" type="date" required>
+    </label>
+    <div class="log-sheet-field">
+      <span>영상</span>
+      <label class="log-file-pick">
+        영상 선택
+        <input class="log-add-file" type="file">
+      </label>
+    </div>
+    <p class="log-add-name" hidden></p>
+    <div class="log-sheet-actions">
+      <button type="button" class="log-add-cancel">취소</button>
+      <button type="button" class="log-add-go">올리기</button>
+    </div>
+  </div>
+</div>
+
+<button class="to-top log-add" type="button" aria-label="타임랩스 올리기">+</button>
+
+<script>
+const dateInput = document.querySelector('.log-date-input');
+const empty = document.querySelector('.log-empty');
+const grid = document.querySelector('.log-grid');
+const sheet = document.querySelector('.log-sheet');
+const addDate = document.querySelector('.log-add-date');
+const addFile = document.querySelector('.log-add-file');
+const addName = document.querySelector('.log-add-name');
+const DB_NAME = 'study-log';
+const STORE = 'clips';
+
+function todayYmd() {
+  const d = new Date();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${d.getFullYear()}-${m}-${day}`;
+}
+
+function formatDate(ymd) {
+  return ymd.replaceAll('-', '.');
+}
+
+function parseDateFromFile(file) {
+  const digits = (file.name.match(/\d{4,8}/) || [''])[0];
+  if (digits.length === 8) {
+    return `${digits.slice(0, 4)}-${digits.slice(4, 6)}-${digits.slice(6, 8)}`;
+  }
+  if (digits.length === 4) {
+    const year = new Date().getFullYear();
+    return `${year}-${digits.slice(0, 2)}-${digits.slice(2, 4)}`;
+  }
+  const d = new Date(file.lastModified);
+  if (Number.isNaN(d.getTime())) return todayYmd();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${d.getFullYear()}-${m}-${day}`;
+}
+
+function allCards() {
+  return [...document.querySelectorAll('.log-card')];
+}
+
+function currentMode() {
+  return document.querySelector('.log-filter.is-on')?.dataset.mode || 'all';
+}
+
+function applyFilter(mode = currentMode()) {
+  const picked = dateInput.value;
+  const showAll = mode === 'all' || !picked;
+  let visible = 0;
+  allCards().forEach((c) => {
+    const on = showAll || c.dataset.date === picked;
+    c.hidden = !on;
+    if (on) visible += 1;
+  });
+  empty.hidden = visible > 0;
+}
+
+function sortCards() {
+  allCards()
+    .sort((a, b) => a.dataset.date.localeCompare(b.dataset.date))
+    .forEach((c) => grid.appendChild(c));
+}
+
+function openDb() {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(DB_NAME, 1);
+    req.onupgradeneeded = () => {
+      req.result.createObjectStore(STORE, { keyPath: 'id' });
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function saveClip(clip) {
+  const db = await openDb();
+  await new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE, 'readwrite');
+    tx.objectStore(STORE).put(clip);
+    tx.oncomplete = resolve;
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+async function loadClips() {
+  const db = await openDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE, 'readonly');
+    const req = tx.objectStore(STORE).getAll();
+    req.onsuccess = () => resolve(req.result || []);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function deleteClip(id) {
+  const db = await openDb();
+  await new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE, 'readwrite');
+    tx.objectStore(STORE).delete(id);
+    tx.oncomplete = resolve;
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+function addCard({ id, date, url, custom }) {
+  const article = document.createElement('article');
+  article.className = 'log-card';
+  article.dataset.date = date;
+  if (id) article.dataset.id = id;
+
+  const video = document.createElement('video');
+  video.controls = true;
+  video.playsInline = true;
+  video.preload = 'metadata';
+  video.src = url;
+
+  const meta = document.createElement('p');
+  meta.className = 'log-date';
+  meta.textContent = formatDate(date);
+
+  if (custom) {
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'log-remove';
+    remove.setAttribute('aria-label', '이 타임랩스 삭제');
+    remove.textContent = '삭제';
+    meta.appendChild(remove);
+  }
+
+  article.append(video, meta);
+  grid.appendChild(article);
+  sortCards();
+  applyFilter();
+}
+
+function openSheet() {
+  addDate.value = todayYmd();
+  addFile.value = '';
+  addName.hidden = true;
+  addName.textContent = '';
+  sheet.hidden = false;
+}
+
+function closeSheet() {
+  sheet.hidden = true;
+  addFile.value = '';
+}
+
+document.querySelector('.log-filters').addEventListener('click', (e) => {
+  const btn = e.target.closest('.log-filter');
+  if (!btn) return;
+  document.querySelectorAll('.log-filter').forEach((b) => b.classList.remove('is-on'));
+  btn.classList.add('is-on');
+  if (btn.dataset.mode === 'all') {
+    dateInput.hidden = true;
+    dateInput.value = '';
+    applyFilter('all');
+  } else {
+    dateInput.hidden = false;
+    dateInput.showPicker?.();
+    applyFilter('date');
+  }
+});
+
+dateInput.addEventListener('change', () => applyFilter('date'));
+
+document.querySelector('.log-add').addEventListener('click', openSheet);
+document.querySelector('.log-add-cancel').addEventListener('click', closeSheet);
+sheet.addEventListener('click', (e) => {
+  if (e.target === sheet) closeSheet();
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && !sheet.hidden) closeSheet();
+});
+
+function isVideoFile(file) {
+  return file.type.startsWith('video/') || /\.(mp4|webm|mov|mkv|avi|m4v|mpeg|mpg)$/i.test(file.name);
+}
+
+addFile.addEventListener('change', () => {
+  const file = addFile.files[0];
+  if (!file) return;
+  if (!isVideoFile(file)) {
+    addFile.value = '';
+    addName.hidden = false;
+    addName.textContent = '동영상 파일을 선택해 주세요.';
+    return;
+  }
+  addName.hidden = false;
+  addName.textContent = file.name;
+  addDate.value = parseDateFromFile(file);
+});
+
+document.querySelector('.log-add-go').addEventListener('click', async () => {
+  const file = addFile.files[0];
+  const date = addDate.value;
+  if (!file || !date) return;
+  const id = crypto.randomUUID();
+  const url = URL.createObjectURL(file);
+  addCard({ id, date, url, custom: true });
+  closeSheet();
+  try {
+    await saveClip({ id, date, name: file.name, blob: file });
+  } catch (err) {
+    console.warn('타임랩스 저장 실패', err);
+  }
+});
+
+grid.addEventListener('click', async (e) => {
+  const btn = e.target.closest('.log-remove');
+  if (!btn) return;
+  const card = btn.closest('.log-card');
+  const id = card.dataset.id;
+  const video = card.querySelector('video');
+  if (video?.src.startsWith('blob:')) URL.revokeObjectURL(video.src);
+  card.remove();
+  applyFilter();
+  if (id) {
+    try { await deleteClip(id); } catch (err) { console.warn(err); }
+  }
+});
+
+loadClips().then((clips) => {
+  clips.forEach((clip) => {
+    addCard({
+      id: clip.id,
+      date: clip.date,
+      url: URL.createObjectURL(clip.blob),
+      custom: true,
+    });
+  });
+}).catch(() => {});
+</script>
+</body>
+</html>
